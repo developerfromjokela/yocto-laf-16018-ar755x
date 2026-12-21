@@ -1,0 +1,162 @@
+diff -Naur a/meta-swi/common/classes/legato.bbclass b/meta-swi/common/classes/legato.bbclass
+--- a/meta-swi/common/classes/legato.bbclass	2017-06-29 14:46:28.475502204 +0200
++++ b/meta-swi/common/classes/legato.bbclass	2017-06-29 14:47:38.287501571 +0200
+@@ -29,7 +29,8 @@
+ }
+ 
+ get_legato_version() {
+-    legato_version_file=$(find ${TMPDIR}/sysroots -wholename "*/legato/version")
++#    legato_version_file=$(find ${TMPDIR}/sysroots -wholename "*/legato/version")
++    legato_version_file=$(find ${TMPDIR}/sysroots -wholename "*/${MACHINE}/*/legato/version")
+     echo $legato_version_file
+ 
+     export LEGATO_VERSION="$(cat $legato_version_file)"
+diff -Naur a/meta-swi-extras/build.sh b/meta-swi-extras/build.sh
+--- a/meta-swi-extras/build.sh	2017-06-29 14:46:37.387502123 +0200
++++ b/meta-swi-extras/build.sh	2017-06-29 14:47:38.287501571 +0200
+@@ -283,6 +283,30 @@
+     enable_layer "meta-swi-extras" "$scriptdir" "meta-swi-mdm9x15"
+ fi
+ 
++# Enable the meta-ficosa layers
++LegatoYoctoPath="$SWI/../"
++LegatoYocto=$(readlink -f $LegatoYoctoPath)
++#enable_layer "meta-swi-mdm9x15" $LegatoYocto/meta-ficosa/meta-swi-mdm9x15 meta-swi-extras
++enable_layer "meta-ficosa" "$LegatoYocto/meta-ficosa" "meta-swi-bin"
++enable_layer "meta-ficosa/meta-swi-mdm9x15" "$LegatoYocto/meta-ficosa/meta-swi-mdm9x15" "meta-ficosa"
++if test $MACH = "kai-nam" -o $MACH = "kai-others" -o $MACH = "kai-sl6" -o $MACH = "kai-jap" ; then
++    # Enable kai layers
++    enable_layer "meta-ficosa/meta-common-kai" "$LegatoYocto/meta-ficosa/meta-common-kai" "meta-ficosa\/meta-swi-mdm9x15"
++    enable_layer "meta-ficosa/meta-kai" "$LegatoYocto/meta-ficosa/meta-kai" "meta-ficosa\/meta-common-kai"
++	if test $MACH = "kai-nam"; then
++		enable_layer "meta-ficosa/meta-kai-nam" "$LegatoYocto/meta-ficosa/meta-kai-nam" "meta-ficosa\/meta-kai"
++	elif test $MACH = "kai-others"; then
++		enable_layer "meta-ficosa/meta-kai-others" "$LegatoYocto/meta-ficosa/meta-kai-others" "meta-ficosa\/meta-kai"
++	elif test $MACH = "kai-jap"; then
++		enable_layer "meta-ficosa/meta-kai-jap" "$LegatoYocto/meta-ficosa/meta-kai-jap" "meta-ficosa\/meta-kai"
++    elif test $MACH = "kai-sl6"; then
++        enable_layer "meta-ficosa/meta-kai-sl6" "$LegatoYocto/meta-ficosa/meta-kai-sl6" "meta-ficosa\/meta-kai"
++    fi
++elif test $MACH = "wifibox"; then
++    # Enable the wifibox layers
++    enable_layer "meta-ficosa/meta-wifibox" "$LegatoYocto/meta-ficosa/meta-wifibox" "meta-ficosa\/meta-swi-mdm9x15"
++fi
++
+ ## Conf: local.conf
+ 
+ set_option() {
+@@ -368,7 +392,7 @@
+ fi
+ 
+ # Initramfs
+-if test $MACH = "swi-mdm9x15" -o $MACH = "swi-qemu" ; then
++if test $MACH = "swi-mdm9x15" -o $MACH = "swi-qemu" -o $MACH = "kai-nam" -o $MACH = "kai-others" -o $MACH = "kai-jap" -o $MACH = "kai-sl6" -o $MACH = "wifibox" ; then
+     sed '/INITRAMFS_IMAGE_BUNDLE/d' -i $BD/conf/local.conf
+     echo 'INITRAMFS_IMAGE_BUNDLE = "1"' >> $BD/conf/local.conf
+ 
+@@ -392,7 +416,7 @@
+ 
+ # Toolchain
+ if [ $TOOLCHAIN = true ]; then
+-    if test $MACH = "swi-mdm9x15"; then
++    if test $MACH = "swi-mdm9x15" -o $MACH = "kai-nam" -o $MACH = "kai-others" -o $MACH = "kai-jap" -o $MACH = "kai-sl6" -o $MACH = "wifibox"; then
+         bitbake meta-toolchain-swi-ext
+     else
+         bitbake meta-toolchain-swi
+@@ -426,4 +450,3 @@
+         bitbake mdm9x15-image-minimal
+     fi
+ fi
+-
+diff -Naur a/meta-swi-extras/common/recipes/images/mdm9x15-image-cwe.inc b/meta-swi-extras/common/recipes/images/mdm9x15-image-cwe.inc
+--- a/meta-swi-extras/common/recipes/images/mdm9x15-image-cwe.inc	2017-06-29 14:46:45.195502052 +0200
++++ b/meta-swi-extras/common/recipes/images/mdm9x15-image-cwe.inc	2017-06-29 14:47:38.287501571 +0200
+@@ -43,9 +43,9 @@
+     fi
+ 
+     if [ "$ROOTFS_IMAGE" = "true" ]; then
+-        ROOTFS_IMG="${DEPLOY_DIR_IMAGE}/mdm9x15-image-${IMAGE_TYPE}-swi-mdm9x15.${PAGE_SIZE}.default"
++        ROOTFS_IMG="${DEPLOY_DIR_IMAGE}/mdm9x15-image-${IMAGE_TYPE}-${MACHINE}.${PAGE_SIZE}.default"
+         if ! [ -e "$ROOTFS_IMG" ]; then
+-            ROOTFS_IMG="${DEPLOY_DIR_IMAGE}/mdm9x15-image-${IMAGE_TYPE}-swi-mdm9x15.${PAGE_SIZE}.yaffs2"
++            ROOTFS_IMG="${DEPLOY_DIR_IMAGE}/mdm9x15-image-${IMAGE_TYPE}-${MACHINE}.${PAGE_SIZE}.yaffs2"
+         fi
+ 
+         echo "Rootfs: $ROOTFS_IMG"
+diff -Naur a/meta-swi-extras/external.mk b/meta-swi-extras/external.mk
+--- a/meta-swi-extras/external.mk	2017-06-29 14:47:08.879501838 +0200
++++ b/meta-swi-extras/external.mk	2017-06-29 14:47:50.335501462 +0200
+@@ -97,9 +97,28 @@
+ COMMON_BIN := \
+ 				$(COMMON_MDM9X15) \
+ 				-m swi-mdm9x15 \
+-				-q \
+ 				-g
+ 
++# Machine: kai-nam
++KBRANCH_kai-nam_CURRENT_REV := $(KBRANCH_mdm9x15_CURRENT_REV)
++KMETA_kai-nam_CURRENT_REV := $(KMETA_mdm9x15_CURRENT_REV)
++
++# Machine: kai-others
++KBRANCH_kai-others_CURRENT_REV := $(KBRANCH_mdm9x15_CURRENT_REV)
++KMETA_kai-others_CURRENT_REV := $(KMETA_mdm9x15_CURRENT_REV)
++
++# Machine: kai-jap
++KBRANCH_kai-jap_CURRENT_REV := $(KBRANCH_mdm9x15_CURRENT_REV)
++KMETA_kai-jap_CURRENT_REV := $(KMETA_mdm9x15_CURRENT_REV)
++
++# Machine: kai-sl6
++KBRANCH_kai-sl6_CURRENT_REV := $(KBRANCH_mdm9x15_CURRENT_REV)
++KMETA_kai-sl6_CURRENT_REV := $(KMETA_mdm9x15_CURRENT_REV)
++
++# Machine: wifibox
++KBRANCH_wifibox_CURRENT_REV := $(KBRANCH_mdm9x15_CURRENT_REV)
++KMETA_wifibox_CURRENT_REV := $(KMETA_mdm9x15_CURRENT_REV)
++
+ ## extras needed for building
+ 
+ poky:
+@@ -117,6 +136,21 @@
+ 
+ image: image_bin
+ 
++kai-nam: poky meta-openembedded
++	$(COMMON_BIN) -m kai-nam
++
++kai-others: poky meta-openembedded
++	$(COMMON_BIN) -m kai-others
++
++kai-jap: poky meta-openembedded
++	$(COMMON_BIN) -m kai-jap
++
++kai-sl6: poky meta-openembedded
++	$(COMMON_BIN) -m kai-sl6
++
++wifibox: poky meta-openembedded
++	$(COMMON_BIN) -m wifibox
++
+ ## toolchains
+ 
+ toolchain_bin: poky meta-openembedded
+@@ -163,7 +197,7 @@
+ 
+ ## dev shell
+ 
+-dev_virt_arm: 
++dev_virt_arm:
+ 	$(COMMON_VIRT_ARM) -c
+ 
+ dev_virt_x86:
+@@ -177,7 +211,6 @@
+ COMMON_SWI_QEMU := \
+ 				$(COMMON_MDM9X15) \
+ 				-m swi-qemu \
+-				-q \
+ 				-g
+ 
+ ## images
+@@ -194,4 +227,3 @@
+ 
+ dev_qemu: kernel_branches
+ 	$(COMMON_SWI_QEMU) -c
+-

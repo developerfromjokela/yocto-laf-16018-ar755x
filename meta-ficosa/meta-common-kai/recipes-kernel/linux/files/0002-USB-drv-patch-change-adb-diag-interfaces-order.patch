@@ -1,0 +1,30 @@
+From 03e85761a7ff09e98f37c7eb54088dba4798f074 Mon Sep 17 00:00:00 2001
+From: Danillo Moura <danillo.moura@ficosa.com>
+Date: Fri, 31 Jul 2015 08:05:16 +0200
+Subject: [PATCH] Changed adb and diag interfaces number to keep compatibility
+ with AR7 Sierra Firmware Update tools. This configuration makes AR8 Windows
+ driver to miss name the Interfaces but their function is good.
+
+Signed-off-by: Danillo Moura <danillo.moura@ficosa.com>
+---
+ include/linux/usb/sierra_ududefs.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/include/linux/usb/sierra_ududefs.h b/include/linux/usb/sierra_ududefs.h
+index d0b90d1..7deff83 100755
+--- a/include/linux/usb/sierra_ududefs.h
++++ b/include/linux/usb/sierra_ududefs.h
+@@ -98,8 +98,8 @@ static const struct ud_usb_interface ud_interface_68B1[] = {
+ */
+ static const struct ud_usb_interface ud_interface_FICOSA[] = {
+   /* Interface #      Name   */
+-  {    0,               "adb"          },
+-  {    1,               "diag"         },
++  {    0,               "diag"         },
++  {    1,               "adb"          },
+   {    2,               "nmea"         },
+   {    3,               "modem"        },
+   {    4,               "modem"        },
+-- 
+1.9.1
+

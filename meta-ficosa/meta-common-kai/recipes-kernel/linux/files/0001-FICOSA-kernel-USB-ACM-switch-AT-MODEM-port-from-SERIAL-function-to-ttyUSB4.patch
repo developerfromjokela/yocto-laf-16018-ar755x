@@ -1,0 +1,525 @@
+From e057efa722d53a0ee227a7d5f6ddcdc3716c3abd Mon Sep 17 00:00:00 2001
+From: Danillo Moura <danillo.moura@ficosa.com>
+Date: Mon, 27 Jul 2015 09:17:08 +0200
+Subject: [PATCH] Sierra USB ACM patch compatibility to AR8 with Interfaces
+ enumeration changed
+
+Signed-off-by: Danillo Moura <danillo.moura@ficosa.com>
+---
+ arch/arm/mach-msm/Kconfig                         |   7 +
+ arch/arm/mach-msm/include/mach/usb_gadget_xport.h |  10 ++
+ drivers/usb/gadget/android.c                      |  19 +++
+ drivers/usb/gadget/f_acm.c                        | 184 +++++++++++++++++++++-
+ include/linux/usb/sierra_ududefs.h                |  35 +++-
+ 5 files changed, 249 insertions(+), 6 deletions(-)
+
+diff --git a/arch/arm/mach-msm/Kconfig b/arch/arm/mach-msm/Kconfig
+index 8c37c83..0ef2b70 100644
+--- a/arch/arm/mach-msm/Kconfig
++++ b/arch/arm/mach-msm/Kconfig
+@@ -2582,6 +2582,13 @@ config SIERRA_UART
+ 	help
+ 	  Add UART1 and UART2 support. If unsure, say Y here.
+ 
++config SIERRA_USB_ACM
++	depends on ARCH_MSM9615 && SIERRA_PLATFORM_FEATURES
++	bool "Use USB CDC-ACM Function"
++	default y
++	help
++	  Use Sierra USB CDC-ACM 1 interface contain 3ep. If unsure, say Y here.
++
+ config SIERRA_RTC
+ 	depends on ARCH_MSM9615 && SIERRA_PLATFORM_FEATURES
+ 	bool "Use Real Time Clock"
+diff --git a/arch/arm/mach-msm/include/mach/usb_gadget_xport.h b/arch/arm/mach-msm/include/mach/usb_gadget_xport.h
+index 0e25280..1b76ec5 100644
+--- a/arch/arm/mach-msm/include/mach/usb_gadget_xport.h
++++ b/arch/arm/mach-msm/include/mach/usb_gadget_xport.h
+@@ -29,6 +29,8 @@ enum transport_type {
+ 	USB_GADGET_XPORT_TTYRD,
+ 	USB_GADGET_XPORT_SMDAT,
+ 	USB_GADGET_XPORT_SMDOSA,
++	USB_GADGET_XPORT_TTYAT,
++	USB_GADGET_XPORT_TTYMD,
+ #endif /* CONFIG_SIERRA_USB_COMP */
+ /* SWISTOP */
+ 	USB_GADGET_XPORT_NONE,
+@@ -65,6 +67,10 @@ static char *xport_to_str(enum transport_type t)
+ 		return "SMDAT";
+ 	case USB_GADGET_XPORT_SMDOSA:
+ 		return "SMDOSA";
++	case USB_GADGET_XPORT_TTYAT:
++		return "TTYAT";
++	case USB_GADGET_XPORT_TTYMD:
++		return "TTYMD";
+ #endif /* CONFIG_SIERRA_USB_COMP */
+ /* SWISTOP */
+ 	default:
+@@ -100,6 +106,10 @@ static enum transport_type str_to_xport(const char *name)
+ 		return USB_GADGET_XPORT_SMDAT;
+ 	if (!strncasecmp("SMDOSA", name, XPORT_STR_LEN))
+ 		return USB_GADGET_XPORT_SMDOSA;
++	if (!strncasecmp("TTYAT", name, XPORT_STR_LEN))
++		return USB_GADGET_XPORT_TTYAT;
++	if (!strncasecmp("TTYMD", name, XPORT_STR_LEN))
++		return USB_GADGET_XPORT_TTYMD;
+ #endif /* USB_GADGET_XPORT_BAM2BAM_IPA */
+ /* SWISTOP */
+ 	return USB_GADGET_XPORT_UNDEF;
+diff --git a/drivers/usb/gadget/android.c b/drivers/usb/gadget/android.c
+index 89030cd..f1b2dd8 100644
+--- a/drivers/usb/gadget/android.c
++++ b/drivers/usb/gadget/android.c
+@@ -1137,8 +1137,27 @@ static ssize_t acm_transports_store(
+ }
+ 
+ static DEVICE_ATTR(acm_transports, S_IWUSR, NULL, acm_transports_store);
++
++#ifdef CONFIG_SIERRA_USB_ACM
++static ssize_t acm_class_store(
++		struct device *device, struct device_attribute *attr,
++		const char *buff, size_t size)
++{
++    sscanf(buff, "%x", &acm_class);
++    return size;
++}
++
++static DEVICE_ATTR(acm_class, S_IWUSR, NULL, acm_class_store);
++
++static struct device_attribute *acm_function_attributes[] = {
++        &dev_attr_acm_transports,
++        &dev_attr_acm_class,
++        NULL
++};
++#else
+ static struct device_attribute *acm_function_attributes[] = {
+ 		&dev_attr_acm_transports, NULL };
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 
+ static void acm_function_cleanup(struct android_usb_function *f)
+ {
+diff --git a/drivers/usb/gadget/f_acm.c b/drivers/usb/gadget/f_acm.c
+index e2f8ed8..96291ab 100644
+--- a/drivers/usb/gadget/f_acm.c
++++ b/drivers/usb/gadget/f_acm.c
+@@ -81,6 +81,9 @@ static unsigned int no_acm_tty_ports;
+ static unsigned int no_acm_sdio_ports;
+ static unsigned int no_acm_smd_ports;
+ static unsigned int nr_acm_ports;
++#ifdef CONFIG_SIERRA_USB_ACM
++static unsigned int acm_class;
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 
+ static struct acm_port_info {
+ 	enum transport_type	transport;
+@@ -129,12 +132,21 @@ static int acm_port_connect(struct f_acm *acm)
+ 
+ 	switch (acm->transport) {
+ 	case USB_GADGET_XPORT_TTY:
++#ifdef CONFIG_SIERRA_USB_ACM
++	case USB_GADGET_XPORT_TTYRD:
++	case USB_GADGET_XPORT_TTYAT:
++	case USB_GADGET_XPORT_TTYMD:
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 		gserial_connect(&acm->port, port_num);
+ 		break;
+ 	case USB_GADGET_XPORT_SDIO:
+ 		gsdio_connect(&acm->port, port_num);
+ 		break;
+ 	case USB_GADGET_XPORT_SMD:
++#ifdef CONFIG_SIERRA_USB_ACM
++	case USB_GADGET_XPORT_SMDAT:
++	case USB_GADGET_XPORT_SMDOSA:
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 		gsmd_connect(&acm->port, port_num);
+ 		break;
+ 	default:
+@@ -158,12 +170,21 @@ static int acm_port_disconnect(struct f_acm *acm)
+ 
+ 	switch (acm->transport) {
+ 	case USB_GADGET_XPORT_TTY:
++#ifdef CONFIG_SIERRA_USB_ACM
++	case USB_GADGET_XPORT_TTYRD:
++	case USB_GADGET_XPORT_TTYAT:
++	case USB_GADGET_XPORT_TTYMD:
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 		gserial_disconnect(&acm->port);
+ 		break;
+ 	case USB_GADGET_XPORT_SDIO:
+ 		gsdio_disconnect(&acm->port, port_num);
+ 		break;
+ 	case USB_GADGET_XPORT_SMD:
++#ifdef CONFIG_SIERRA_USB_ACM
++	case USB_GADGET_XPORT_SMDAT:
++	case USB_GADGET_XPORT_SMDOSA:
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 		gsmd_disconnect(&acm->port, port_num);
+ 		break;
+ 	default:
+@@ -190,6 +211,19 @@ static int acm_port_disconnect(struct f_acm *acm)
+ 
+ /* interface and class descriptors: */
+ 
++#ifdef CONFIG_SIERRA_USB_ACM
++static struct usb_interface_descriptor acm_interface_desc = {
++	.bLength =		USB_DT_INTERFACE_SIZE,
++	.bDescriptorType =	USB_DT_INTERFACE,
++	/* .bInterfaceNumber = DYNAMIC */
++	.bNumEndpoints = 3,
++	.bInterfaceClass =	USB_CLASS_VENDOR_SPEC,
++	.bInterfaceSubClass =	USB_SUBCLASS_VENDOR_SPEC,
++	.bInterfaceProtocol =	USB_CDC_ACM_PROTO_VENDOR,
++	.iInterface = 0,
++};
++
++#else
+ static struct usb_interface_assoc_descriptor
+ acm_iad_descriptor = {
+ 	.bLength =		sizeof acm_iad_descriptor,
+@@ -203,7 +237,6 @@ acm_iad_descriptor = {
+ 	/* .iFunction =		DYNAMIC */
+ };
+ 
+-
+ static struct usb_interface_descriptor acm_control_interface_desc = {
+ 	.bLength =		USB_DT_INTERFACE_SIZE,
+ 	.bDescriptorType =	USB_DT_INTERFACE,
+@@ -225,6 +258,7 @@ static struct usb_interface_descriptor acm_data_interface_desc = {
+ 	.bInterfaceProtocol =	0,
+ 	/* .iInterface = DYNAMIC */
+ };
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 
+ static struct usb_cdc_header_desc acm_header_desc = {
+ 	.bLength =		sizeof(acm_header_desc),
+@@ -283,14 +317,20 @@ static struct usb_endpoint_descriptor acm_fs_out_desc = {
+ };
+ 
+ static struct usb_descriptor_header *acm_fs_function[] = {
++#ifdef CONFIG_SIERRA_USB_ACM
++	(struct usb_descriptor_header *) &acm_interface_desc,
++#else
+ 	(struct usb_descriptor_header *) &acm_iad_descriptor,
+ 	(struct usb_descriptor_header *) &acm_control_interface_desc,
+ 	(struct usb_descriptor_header *) &acm_header_desc,
+ 	(struct usb_descriptor_header *) &acm_call_mgmt_descriptor,
+ 	(struct usb_descriptor_header *) &acm_descriptor,
+ 	(struct usb_descriptor_header *) &acm_union_desc,
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 	(struct usb_descriptor_header *) &acm_fs_notify_desc,
++#ifndef CONFIG_SIERRA_USB_ACM
+ 	(struct usb_descriptor_header *) &acm_data_interface_desc,
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 	(struct usb_descriptor_header *) &acm_fs_in_desc,
+ 	(struct usb_descriptor_header *) &acm_fs_out_desc,
+ 	NULL,
+@@ -322,14 +362,20 @@ static struct usb_endpoint_descriptor acm_hs_out_desc = {
+ };
+ 
+ static struct usb_descriptor_header *acm_hs_function[] = {
++#ifdef CONFIG_SIERRA_USB_ACM
++	(struct usb_descriptor_header *) &acm_interface_desc,
++#else
+ 	(struct usb_descriptor_header *) &acm_iad_descriptor,
+ 	(struct usb_descriptor_header *) &acm_control_interface_desc,
+ 	(struct usb_descriptor_header *) &acm_header_desc,
+ 	(struct usb_descriptor_header *) &acm_call_mgmt_descriptor,
+ 	(struct usb_descriptor_header *) &acm_descriptor,
+ 	(struct usb_descriptor_header *) &acm_union_desc,
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 	(struct usb_descriptor_header *) &acm_hs_notify_desc,
++#ifndef CONFIG_SIERRA_USB_ACM
+ 	(struct usb_descriptor_header *) &acm_data_interface_desc,
++#endif
+ 	(struct usb_descriptor_header *) &acm_hs_in_desc,
+ 	(struct usb_descriptor_header *) &acm_hs_out_desc,
+ 	NULL,
+@@ -355,15 +401,21 @@ static struct usb_ss_ep_comp_descriptor acm_ss_bulk_comp_desc = {
+ };
+ 
+ static struct usb_descriptor_header *acm_ss_function[] = {
++#ifdef CONFIG_SIERRA_USB_ACM
++	(struct usb_descriptor_header *) &acm_interface_desc,
++#else
+ 	(struct usb_descriptor_header *) &acm_iad_descriptor,
+ 	(struct usb_descriptor_header *) &acm_control_interface_desc,
+ 	(struct usb_descriptor_header *) &acm_header_desc,
+ 	(struct usb_descriptor_header *) &acm_call_mgmt_descriptor,
+ 	(struct usb_descriptor_header *) &acm_descriptor,
+ 	(struct usb_descriptor_header *) &acm_union_desc,
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 	(struct usb_descriptor_header *) &acm_hs_notify_desc,
+ 	(struct usb_descriptor_header *) &acm_ss_bulk_comp_desc,
++#ifndef CONFIG_SIERRA_USB_ACM
+ 	(struct usb_descriptor_header *) &acm_data_interface_desc,
++#endif
+ 	(struct usb_descriptor_header *) &acm_ss_in_desc,
+ 	(struct usb_descriptor_header *) &acm_ss_bulk_comp_desc,
+ 	(struct usb_descriptor_header *) &acm_ss_out_desc,
+@@ -523,6 +575,44 @@ static int acm_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
+ 
+ 	/* we know alt == 0, so this is an activation or a reset */
+ 
++#ifdef CONFIG_SIERRA_USB_ACM
++	if (intf != acm->ctrl_id)
++		return -EINVAL;
++
++	if (acm->notify->driver_data) {
++		VDBG(cdev, "reset acm control interface %d\n", intf);
++		usb_ep_disable(acm->notify);
++	} else {
++		VDBG(cdev, "init acm ctrl interface %d\n", intf);
++	}
++
++	if (config_ep_by_speed(cdev->gadget, f, acm->notify))
++		return -EINVAL;
++
++	usb_ep_enable(acm->notify);
++	acm->notify->driver_data = acm;
++
++	if (acm->port.in->driver_data) {
++		DBG(cdev, "reset acm ttyGS%d\n", acm->port_num);
++		acm_port_disconnect(acm);
++	}
++	if (!acm->port.in->desc || !acm->port.out->desc) {
++		DBG(cdev, "activate acm ttyGS%d\n", acm->port_num);
++		if (config_ep_by_speed(cdev->gadget, f, acm->port.in)
++			|| config_ep_by_speed(cdev->gadget, f, acm->port.out)) {
++			acm->port.in->desc = NULL;
++			acm->port.out->desc = NULL;
++			return -EINVAL;
++		}
++   	 }
++	if (config_ep_by_speed(cdev->gadget, f,acm->port.in)
++		|| config_ep_by_speed(cdev->gadget, f, acm->port.out)) {
++		acm->port.in->desc = NULL;
++		acm->port.out->desc = NULL;
++		return -EINVAL;
++	}
++	acm_port_connect(acm);
++#else
+ 	if (intf == acm->ctrl_id) {
+ 		if (acm->notify->driver_data) {
+ 			VDBG(cdev, "reset acm control interface %d\n", intf);
+@@ -565,7 +655,7 @@ static int acm_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
+ 
+ 	} else
+ 		return -EINVAL;
+-
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 	return 0;
+ }
+ 
+@@ -727,6 +817,31 @@ acm_bind(struct usb_configuration *c, struct usb_function *f)
+ 	struct usb_ep		*ep;
+ 
+ 	/* allocate instance-specific interface IDs, and patch descriptors */
++
++#ifdef CONFIG_SIERRA_USB_ACM
++	status = usb_interface_id(c, f);
++	if (status < 0)
++		goto fail;
++	acm->ctrl_id = status;
++	acm->data_id =status;
++	acm_interface_desc.bInterfaceNumber = status;
++
++	if (acm_class == USB_CLASS_COMM) {
++		acm_interface_desc.bInterfaceClass =	USB_CLASS_COMM;
++		acm_interface_desc.bInterfaceSubClass =	USB_CDC_SUBCLASS_ACM;
++		acm_interface_desc.bInterfaceProtocol =	USB_CDC_ACM_PROTO_AT_V25TER;
++	}
++	else if (acm_class == USB_CLASS_VENDOR_SPEC) {
++		acm_interface_desc.bInterfaceClass =	USB_CLASS_VENDOR_SPEC;
++		acm_interface_desc.bInterfaceSubClass =	0x00;
++		acm_interface_desc.bInterfaceProtocol =	0x00;
++	}
++	else {
++		ERROR(cdev, "error acm class: %s\n", acm_class);
++		goto fail;
++	}
++
++#else
+ 	status = usb_interface_id(c, f);
+ 	if (status < 0)
+ 		goto fail;
+@@ -744,7 +859,7 @@ acm_bind(struct usb_configuration *c, struct usb_function *f)
+ 	acm_data_interface_desc.bInterfaceNumber = status;
+ 	acm_union_desc.bSlaveInterface0 = status;
+ 	acm_call_mgmt_descriptor.bDataInterface = status;
+-
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 	status = -ENODEV;
+ 
+ 	/* allocate instance-specific endpoints */
+@@ -851,7 +966,18 @@ acm_unbind(struct usb_configuration *c, struct usb_function *f)
+ 		usb_free_descriptors(f->ss_descriptors);
+ 	usb_free_descriptors(f->descriptors);
+ 	gs_free_req(acm->notify, acm->notify_req);
++
++#ifdef CONFIG_SIERRA_USB_ACM
++	if (acm->transport != USB_GADGET_XPORT_TTYMD
++		&& acm->transport != USB_GADGET_XPORT_SMD
++		&& acm->transport != USB_GADGET_XPORT_TTYAT
++		&& acm->transport != USB_GADGET_XPORT_SMDAT
++		&& acm->transport != USB_GADGET_XPORT_SMDOSA
++		&& acm->transport != USB_GADGET_XPORT_TTYRD)
++		kfree(acm->port.func.name);
++#else
+ 	kfree(acm->port.func.name);
++#endif /* CONFI_SIERRA_USB_ACM */
+ 	kfree(acm);
+ }
+ 
+@@ -887,6 +1013,14 @@ int acm_bind_config(struct usb_configuration *c, u8 port_num)
+ 	 */
+ 
+ 	/* maybe allocate device-global string IDs, and patch descriptors */
++#ifdef CONFIG_SIERRA_USB_ACM
++	if (acm_string_defs[ACM_CTRL_IDX].id == 0) {
++		status = usb_string_id(c->cdev);
++		if (status < 0)
++			return status;
++		acm_string_defs[ACM_CTRL_IDX].id = status;
++	}
++#else
+ 	if (acm_string_defs[ACM_CTRL_IDX].id == 0) {
+ 		status = usb_string_id(c->cdev);
+ 		if (status < 0)
+@@ -909,7 +1043,7 @@ int acm_bind_config(struct usb_configuration *c, u8 port_num)
+ 
+ 		acm_iad_descriptor.iFunction = status;
+ 	}
+-
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 	/* allocate and initialize one new instance */
+ 	acm = kzalloc(sizeof *acm, GFP_KERNEL);
+ 	if (!acm)
+@@ -925,11 +1059,32 @@ int acm_bind_config(struct usb_configuration *c, u8 port_num)
+ 	acm->port.send_break = acm_send_break;
+ 	acm->port.send_modem_ctrl_bits = acm_send_modem_ctrl_bits;
+ 
++#ifndef CONFIG_SIERRA_USB_ACM
+ 	acm->port.func.name = kasprintf(GFP_KERNEL, "acm%u", port_num + 1);
+ 	if (!acm->port.func.name) {
+ 		kfree(acm);
+ 		return -ENOMEM;
+ 	}
++#else
++	switch (acm->transport) {
++	case USB_GADGET_XPORT_TTYMD:
++	case USB_GADGET_XPORT_SMD:
++		acm->port.func.name = "modem";
++		break;
++        case USB_GADGET_XPORT_TTYAT:
++        case USB_GADGET_XPORT_SMDAT:
++                acm->port.func.name = "at";
++                break;
++        case USB_GADGET_XPORT_SMDOSA:
++                acm->port.func.name = "osa";
++                break;
++        case USB_GADGET_XPORT_TTYRD:
++                acm->port.func.name = "raw_data";
++                break;
++	default:
++		acm->port.func.name = "nmea";
++	}
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 	acm->port.func.strings = acm_strings;
+ 	/* descriptors are per-instance copies */
+ 	acm->port.func.bind = acm_bind;
+@@ -963,6 +1118,11 @@ static int acm_init_port(int port_num, const char *name)
+ 
+ 	switch (transport) {
+ 	case USB_GADGET_XPORT_TTY:
++#ifdef CONFIG_SIERRA_USB_ACM
++	case USB_GADGET_XPORT_TTYRD:
++	case USB_GADGET_XPORT_TTYAT:
++	case USB_GADGET_XPORT_TTYMD:
++#endif /* CONFIG_SIERRA_USB_ACM */
+ 		gacm_ports[port_num].client_port_num = no_acm_tty_ports;
+ 		no_acm_tty_ports++;
+ 		break;
+@@ -970,10 +1130,26 @@ static int acm_init_port(int port_num, const char *name)
+ 		gacm_ports[port_num].client_port_num = no_acm_sdio_ports;
+ 		no_acm_sdio_ports++;
+ 		break;
++
++#ifndef CONFIG_SIERRA_USB_ACM
+ 	case USB_GADGET_XPORT_SMD:
+ 		gacm_ports[port_num].client_port_num = no_acm_smd_ports;
+ 		no_acm_smd_ports++;
+ 		break;
++#else
++	case USB_GADGET_XPORT_SMD:
++		gacm_ports[port_num].client_port_num = no_acm_smd_ports;
++		no_acm_smd_ports++;
++		break;
++	case USB_GADGET_XPORT_SMDAT:
++		gacm_ports[port_num].client_port_num = no_acm_smd_ports;
++		no_acm_smd_ports++;
++		break;
++	case USB_GADGET_XPORT_SMDOSA:
++		gacm_ports[port_num].client_port_num = no_acm_smd_ports;
++		no_acm_smd_ports++;
++		break;
++#endif /* CONFIG_SIERRA_USB_ACM */ 
+ 	default:
+ 		pr_err("%s: Un-supported transport transport: %u\n",
+ 				__func__, gacm_ports[port_num].transport);
+diff --git a/include/linux/usb/sierra_ududefs.h b/include/linux/usb/sierra_ududefs.h
+index 989c4de0..d0b90d1 100755
+--- a/include/linux/usb/sierra_ududefs.h
++++ b/include/linux/usb/sierra_ududefs.h
+@@ -88,6 +88,34 @@ static const struct ud_usb_interface ud_interface_68B1[] = {
+   {   15,       "rndis"        }, 
+ };
+ 
++#ifdef CONFIG_SIERRA_USB_ACM
++/*
++  * Define FICOSA Interface assignments for each possible interface
++  * It is possible that FICOSA modify this table to change interface
++  * number for each port.
++  * To match compliant with USB 2.0 that USB interfaces must be
++  * enumerated in incremental, FICOSA need to reorg this table again
++*/
++static const struct ud_usb_interface ud_interface_FICOSA[] = {
++  /* Interface #      Name   */
++  {    0,               "adb"          },
++  {    1,               "diag"         },
++  {    2,               "nmea"         },
++  {    3,               "modem"        },
++  {    4,               "modem"        },
++  {    5,               "at"           },
++  {    6,               "raw_data"     },
++  {    7,               "rmnet0"       },
++  {    8,               ""             },
++  {    9,               "mass_storage" },
++  {   10,               "rmnet1"       },
++  {   11,               "rmnet2"       },
++  {   12,               "eem"          },
++};
++
++#define UD_MAX_INTERFACE_FICOSA ARRAY_SIZE(ud_interface_FICOSA)
++#endif /* CONFIG_SIERRA_USB_ACM */
++
+ #define UD_MAX_INTERFACE_68A2 ARRAY_SIZE(ud_interface_68A2)
+ #define UD_MAX_INTERFACE_68B1 ARRAY_SIZE(ud_interface_68B1)
+ 
+@@ -99,9 +127,12 @@ static inline unsigned ud_get_interface_number( const char *interface_name, stru
+ {
+   unsigned interface_number = UD_INVALID_INTERFACE;
+   unsigned i;
+-  unsigned max = UD_MAX_INTERFACE_68A2;
++  unsigned max = UD_MAX_INTERFACE_FICOSA;
++#ifdef CONFIG_SIERRA_USB_ACM
++  const struct ud_usb_interface * ud_interface = &ud_interface_FICOSA[0];
++#else
+   const struct ud_usb_interface * ud_interface = &ud_interface_68A2[0];
+-
++#endif /* CONFIG_SIERRA_USB_ACM */
+   if(config->cdev->desc.idProduct == UD_PID_68B1)
+   {
+     ud_interface = &ud_interface_68B1[0];
+-- 
+1.9.1
+

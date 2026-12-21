@@ -1,0 +1,1 @@
+INITSCRIPT_PARAMS = "stop 80 S ."

@@ -1,0 +1,100 @@
+--- a/drivers/tty/serial/msm_serial_hs.c	2016-08-08 18:37:23.642308093 +0200
++++ b/drivers/tty/serial/msm_serial_hs.c	2016-08-08 17:59:55.882257048 +0200
+@@ -466,7 +466,8 @@
+ 			 DMA_TO_DEVICE);
+ 
+ 	wake_lock_destroy(&msm_uport->rx.wake_lock);
+-	wake_lock_destroy(&msm_uport->dma_wake_lock);
++// FICOSA change
++//	wake_lock_destroy(&msm_uport->dma_wake_lock);
+ 	destroy_workqueue(msm_uport->hsuart_wq);
+ 	mutex_destroy(&msm_uport->clk_mutex);
+ 
+@@ -1447,7 +1448,8 @@
+ 		msm_uport->wakeup.ignore = 1;
+ 		enable_irq(msm_uport->wakeup.irq);
+ 	}
+-	wake_unlock(&msm_uport->dma_wake_lock);
++// FICOSA change
++//	wake_unlock(&msm_uport->dma_wake_lock);
+ 
+ 	spin_unlock_irqrestore(&uport->lock, flags);
+ 	mutex_unlock(&msm_uport->clk_mutex);
+@@ -1605,7 +1607,8 @@
+ 
+ 	switch (msm_uport->clk_state) {
+ 	case MSM_HS_CLK_OFF:
+-		wake_lock(&msm_uport->dma_wake_lock);
++// FICOSA change
++//		wake_lock(&msm_uport->dma_wake_lock);
+ 		disable_irq_nosync(msm_uport->wakeup.irq);
+ 		spin_unlock_irqrestore(&uport->lock, flags);
+ 		ret = clk_prepare_enable(msm_uport->clk);
+@@ -1718,13 +1721,14 @@
+ 
+ 	tx->dma_base = dma_map_single(uport->dev, tx_buf->buf, UART_XMIT_SIZE,
+ 				      DMA_TO_DEVICE);
+-
+-	wake_lock(&msm_uport->dma_wake_lock);
++// FICOSA change
++//	wake_lock(&msm_uport->dma_wake_lock);
+ 	/* turn on uart clk */
+ 	ret = msm_hs_init_clk(uport);
+ 	if (unlikely(ret)) {
+ 		pr_err("Turning ON uartclk error\n");
+-		wake_unlock(&msm_uport->dma_wake_lock);
++// FICOSA change
++//		wake_unlock(&msm_uport->dma_wake_lock);
+ 		return ret;
+ 	}
+ 
+@@ -1841,7 +1845,8 @@
+ 	clk_disable_unprepare(msm_uport->clk);
+ 	if (msm_uport->pclk)
+ 		clk_disable_unprepare(msm_uport->pclk);
+-	wake_unlock(&msm_uport->dma_wake_lock);
++// FICOSA change
++//	wake_unlock(&msm_uport->dma_wake_lock);
+ 
+ 	return ret;
+ }
+@@ -1875,8 +1880,9 @@
+ 	init_waitqueue_head(&rx->wait);
+ 	init_waitqueue_head(&tx->wait);
+ 	wake_lock_init(&rx->wake_lock, WAKE_LOCK_SUSPEND, "msm_serial_hs_rx");
+-	wake_lock_init(&msm_uport->dma_wake_lock, WAKE_LOCK_SUSPEND,
+-		       "msm_serial_hs_dma");
++// FICOSA change
++//	wake_lock_init(&msm_uport->dma_wake_lock, WAKE_LOCK_SUSPEND,
++//		       "msm_serial_hs_dma");
+ 
+ 	tasklet_init(&rx->tlet, msm_serial_hs_rx_tlet,
+ 			(unsigned long) &rx->tlet);
+@@ -1956,7 +1962,8 @@
+ 
+ exit_tasket_init:
+ 	wake_lock_destroy(&msm_uport->rx.wake_lock);
+-	wake_lock_destroy(&msm_uport->dma_wake_lock);
++// FICOSA change
++//	wake_lock_destroy(&msm_uport->dma_wake_lock);
+ 	tasklet_kill(&msm_uport->tx.tlet);
+ 	tasklet_kill(&msm_uport->rx.tlet);
+ 	dma_unmap_single(uport->dev, msm_uport->tx.mapped_cmd_ptr_ptr,
+@@ -2169,6 +2176,7 @@
+ 	}
+ 
+ 	printk(KERN_INFO "msm_serial_hs module loaded\n");
++	printk(KERN_INFO "msm_serial_hs FICOSA patched v2\n");
+ 	return ret;
+ }
+ 
+@@ -2234,7 +2242,8 @@
+ 		clk_disable_unprepare(msm_uport->clk);
+ 		if (msm_uport->pclk)
+ 			clk_disable_unprepare(msm_uport->pclk);
+-		wake_unlock(&msm_uport->dma_wake_lock);
++// FICOSA change
++//		wake_unlock(&msm_uport->dma_wake_lock);
+ 	}
+ 
+ 	msm_uport->clk_state = MSM_HS_CLK_PORT_OFF;

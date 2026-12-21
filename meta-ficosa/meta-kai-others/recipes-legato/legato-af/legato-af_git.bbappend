@@ -1,0 +1,5 @@
+FILESEXTRAPATHS_prepend := "${THISDIR}/files:"
+
+LEGATO_REPO = "file://legato-16.01.8.m1.tar.bz2"
+LEGATO_CHKSUM = "234617e3f95326953cf50a68eb3b41c3834abb2f7801a467ba17605c63a4826c"
+

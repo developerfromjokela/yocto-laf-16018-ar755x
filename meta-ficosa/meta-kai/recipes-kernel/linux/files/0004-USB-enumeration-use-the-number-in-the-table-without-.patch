@@ -1,0 +1,26 @@
+From 798c403397ec590ccf6398f710972c1a68d456e3 Mon Sep 17 00:00:00 2001
+From: Auto Configured <auto.configured>
+Date: Tue, 29 Mar 2016 16:40:06 +0200
+Subject: [PATCH] USB enumeration use the number in the table without check if
+ was used already.
+
+---
+ include/linux/usb/sierra_ududefs.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/include/linux/usb/sierra_ududefs.h b/include/linux/usb/sierra_ududefs.h
+index d0b90d1..e4815c1 100755
+--- a/include/linux/usb/sierra_ududefs.h
++++ b/include/linux/usb/sierra_ududefs.h
+@@ -141,7 +141,7 @@ static inline unsigned ud_get_interface_number( const char *interface_name, stru
+     
+   for (i = 0 ; i < max ; i++ )
+   {
+-    interface_reserved[ud_interface->number] = true;
++//    interface_reserved[ud_interface->number] = true;
+     
+     if ( (strcmp(interface_name, ud_interface->name) == 0) &&
+          (config->interface[ud_interface->number] == NULL) )
+-- 
+1.9.1
+

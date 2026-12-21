@@ -1,0 +1,60 @@
+To integrate a new SWI Yocto with meta-ficosa do the following steps:
+- Copy meta-ficosa layer inside SWI Yocto.
+- In SWI Yocto root folder change the Makefile symbolic link from meta-swi-extras/external.mk to meta-ficosa/external.mk
+
+NOTE:
+When compiling Yocto for different machines you shall remove bblayers.conf and local.conf files
+Example:
+rm build_bin/conf/bblayers.conf
+rm build_bin/conf/local.conf
+make kai-nam
+rm build_bin/conf/bblayers.conf
+rm build_bin/conf/local.conf
+make kai-others
+
+To be able to integrate our layers and use our propietary machines some changes shall be made in SWI Yocto, specific modifications
+may change between different SWI Yocto versions and modules, so we create an specific patch for each relevant version and
+we use it in every project that has common SWI Yocto (or SWI Yoctos that have not change it between them). Example:
+
+                                   build_ar755x.patch                                                       build_ar758x.patch
+                                            ^                                                                       ^
+          +----------------------+----------+----------+------------------------+                       +-----------+------------+
+          +                      +                     +                        +                       |                        |
+build_kai-nam.patch    build_kai-jap.patch   build_kai-others.patch    build_wifibox.patch   build_kai-evo-ar8.patch  build_kai-evo-sl6.patch
+
+
+To avoid code duplication, Yocto machines inheritance is used, we use two kinds of inheritance:
+- Ficosa machines inheritance: to share common recipes and code between different projects.
+- Ficosa machines inheritance with SWI machines: to compile the projects for an specific module.
+
+Ficosa machines inheritance:
+
+                                              common
+                                                 ^
+                              +------------------+------------------+
+                              +                                     +
+                          common-kai                             wifibox
+                              ^
+             +----------------+--------------+
+             +                               +
+            kai                           kai evo
+             ^                               ^
+    +------------------+              +------+------+
+    +        +         +              |             |
+kai-nam  kai-jap  kai-others     kai-evo-ar8   kai-evo-sl6
+
+
+Ficosa machines inheritance with SWI machines:
+                      (ar755x)                      (ar758x)
+                    swi+mdm9x15                    swi+mdm9x28
+                         ^                              ^
+               +---------+----------+                   |
+               +                    |                   +
+              kai                   |                kai evo
+               ^                    |                   ^
+    +--------------------+          |             +-----+------+
+    |          |         |          +             |            |
+kai-nam    kai-jap  kai-others   wifibox     kai-evo-ar8  kai-evo-sl6
+
+
+Hint: Trees created with http://asciiflow.com/

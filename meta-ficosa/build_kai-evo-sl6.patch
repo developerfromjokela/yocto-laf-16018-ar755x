@@ -1,0 +1,139 @@
+diff --git a/meta-swi-extras/build.sh b/meta-swi-extras/build.sh
+index f466244..6c066cd 100755
+--- a/meta-swi-extras/build.sh
++++ b/meta-swi-extras/build.sh
+@@ -193,7 +193,7 @@ enable_layer()
+ if test $MACH = "swi-virt-arm" || test $MACH = "swi-virt-x86"; then
+     # Enable the meta-swi-virt layer
+     enable_layer "meta-swi-virt" "$SWI/meta-swi-virt"
+-elif test $MACH = "swi-mdm9x28"; then
++elif test $MACH = "swi-mdm9x28" -o $MACH = "kai-evo-sl6" -o $MACH = "kai-evo-ar8" ; then
+     # Enable the common meta-swi-mdm9xxx layer
+     enable_layer "meta-swi-mdm9xxx" "$SWI/meta-swi-mdm9xxx"
+ 
+@@ -288,6 +288,23 @@ if [ $ENABLE_PROPRIETARY_SRC = true ] || [ $ENABLE_PROPRIETARY = true ]; then
+     enable_layer "meta-swi-extras" "$scriptdir" "meta-swi-mdm9x28"
+ fi
+ 
++# Enable the meta-ficosa layers
++LegatoYoctoPath="$SWI/../"
++LegatoYocto=$(readlink -f $LegatoYoctoPath)
++#enable_layer "meta-swi-mdm9x28" $LegatoYocto/meta-ficosa/meta-swi-mdm9x28 meta-swi-extras
++enable_layer "meta-ficosa" "$LegatoYocto/meta-ficosa" "meta-swi-bin"
++enable_layer "meta-ficosa/meta-swi-mdm9x28" "$LegatoYocto/meta-ficosa/meta-swi-mdm9x28" "meta-ficosa"
++if test $MACH = "kai-evo-sl6"; then
++    # Enable the meta-kai
++    enable_layer "meta-ficosa/meta-common-kai" "$LegatoYocto/meta-ficosa/meta-common-kai" "meta-ficosa\/meta-swi-mdm9x28"
++    enable_layer "meta-ficosa/meta-kai-evo" "$LegatoYocto/meta-ficosa/meta-kai-evo" "meta-ficosa\/meta-common-kai"
++    enable_layer "meta-ficosa/meta-kai-evo-sl6" "$LegatoYocto/meta-ficosa/meta-kai-evo-sl6" "meta-ficosa\/meta-kai-evo"
++elif test $MACH = "kai-evo-ar8"; then
++    enable_layer "meta-ficosa/meta-common-kai" "$LegatoYocto/meta-ficosa/meta-common-kai" "meta-ficosa\/meta-swi-mdm9x28"
++    enable_layer "meta-ficosa/meta-kai-evo" "$LegatoYocto/meta-ficosa/meta-kai-evo" "meta-ficosa\/meta-common-kai"
++    enable_layer "meta-ficosa/meta-kai-evo-ar8" "$LegatoYocto/meta-ficosa/meta-kai-evo-ar8" "meta-ficosa\/meta-kai-evo"
++fi
++
+ ## Conf: local.conf
+ 
+ set_option() {
+@@ -366,7 +383,7 @@ if [ $ENABLE_ICECC = true ]; then
+ fi
+ 
+ # Initramfs
+-if test $MACH = "swi-mdm9x28"; then
++if test $MACH = "swi-mdm9x28" -o $MACH = "kai-evo-sl6" -o $MACH = "kai-evo-ar8"; then
+     set_option 'INITRAMFS_IMAGE_BUNDLE' '1'
+     set_option 'INITRAMFS_IMAGE' "mdm9x28-image-initramfs"
+ fi
+@@ -384,7 +401,7 @@ fi
+ 
+ # Toolchain
+ if [ $TOOLCHAIN = true ]; then
+-    if test $MACH = "swi-mdm9x28"; then
++    if test $MACH = "swi-mdm9x28" -o $MACH = "kai-evo-sl6" -o $MACH = "kai-evo-ar8" ; then
+         bitbake meta-toolchain-swi-ext
+     else
+         bitbake meta-toolchain-swi
+diff --git a/meta-swi-extras/common/recipes/images/mdm9x28-image-cwe.inc b/meta-swi-extras/common/recipes/images/mdm9x28-image-cwe.inc
+index 0404a9c..33818e2 100644
+--- a/meta-swi-extras/common/recipes/images/mdm9x28-image-cwe.inc
++++ b/meta-swi-extras/common/recipes/images/mdm9x28-image-cwe.inc
+@@ -40,9 +40,9 @@ generate_cwe_pid() {
+     fi
+ 
+     if [ "$ROOTFS_IMAGE" = "true" ]; then
+-        ROOTFS_IMG="${DEPLOY_DIR_IMAGE}/mdm9x28-image-${IMAGE_TYPE}-swi-mdm9x28.${PAGE_SIZE}.default"
++        ROOTFS_IMG="${DEPLOY_DIR_IMAGE}/mdm9x28-image-${IMAGE_TYPE}-${MACHINE}.${PAGE_SIZE}.default"
+         if ! [ -e "$ROOTFS_IMG" ]; then
+-            ROOTFS_IMG="${DEPLOY_DIR_IMAGE}/mdm9x28-image-${IMAGE_TYPE}-swi-mdm9x28.${PAGE_SIZE}.ubi"
++            ROOTFS_IMG="${DEPLOY_DIR_IMAGE}/mdm9x28-image-${IMAGE_TYPE}-${MACHINE}.${PAGE_SIZE}.ubi"
+         fi
+ 
+         echo "Rootfs: $ROOTFS_IMG"
+diff --git a/meta-swi-extras/external.mk b/meta-swi-extras/external.mk
+index ee4d182..938f7ca 100755
+--- a/meta-swi-extras/external.mk
++++ b/meta-swi-extras/external.mk
+@@ -121,6 +121,12 @@ image_bin: poky meta-openembedded
+ 
+ image: image_bin
+ 
++kai-evo-sl6: poky meta-openembedded
++	$(COMMON_BIN) -m kai-evo-sl6
++
++kai-evo-ar8: poky meta-openembedded
++	$(COMMON_BIN) -m kai-evo-ar8
++
+ ## toolchains
+ 
+ toolchain_bin: poky meta-openembedded
+diff --git a/meta-swi/common/classes/legato.bbclass b/meta-swi/common/classes/legato.bbclass
+index 4ef895f..f8c1261 100644
+--- a/meta-swi/common/classes/legato.bbclass
++++ b/meta-swi/common/classes/legato.bbclass
+@@ -29,7 +29,8 @@ legato_toolchain_env() {
+ }
+ 
+ get_legato_version() {
+-    legato_version_file=$(find ${TMPDIR}/sysroots -wholename "*/legato/version")
++#    legato_version_file=$(find ${TMPDIR}/sysroots -wholename "*/legato/version")
++    legato_version_file=$(find ${TMPDIR}/sysroots -wholename "*/${MACHINE}/*/legato/version")
+     echo $legato_version_file
+ 
+     export LEGATO_VERSION="$(cat $legato_version_file)"
+diff --git a/meta-swi/meta-swi-mdm9x28/conf/machine/swi-mdm9x28.conf b/meta-swi/meta-swi-mdm9x28/conf/machine/swi-mdm9x28.conf
+index ac74244..b8de8f2 100644
+--- a/meta-swi/meta-swi-mdm9x28/conf/machine/swi-mdm9x28.conf
++++ b/meta-swi/meta-swi-mdm9x28/conf/machine/swi-mdm9x28.conf
+@@ -95,7 +95,8 @@
+ 
+ # ROOTFS is located on UBI volume, mtd3 partition. Set fudge_ro_rootfs to true, if unionfs should be mounted to help
+ # transition from RW to RO root file system.
+-KERNEL_BOOT_OPTIONS ?= "ubi.mtd=13 ubi.block=0,rootfs root=/dev/ubiblock0_0 ro rootfstype=squashfs console=ttyHSL0,115200 console=ttyHSL1,115200"
++#KERNEL_BOOT_OPTIONS ?= "ubi.mtd=13 ubi.block=0,rootfs root=/dev/ubiblock0_0 ro rootfstype=squashfs console=ttyHSL0,115200 console=ttyHSL1,115200"
++KERNEL_BOOT_OPTIONS ?= "ubi.mtd=13 ubi.block=0,rootfs root=/dev/ubiblock0_0 ro rootfstype=squashfs console=ttyHSL0,115200 console=ttyHSL1,115200 fudge_ro_rootfs=true"
+ 
+ # Don't install the kernel image on the rootfs
+ RDEPENDS_kernel-base = ""
+@@ -112,4 +113,5 @@
+ TARGET_CPPFLAGS = "-DSIERRA"
+ 
+ # Legato targets supported by this platform
+-LEGATO_ROOTFS_TARGETS ?= "ar758x wp76xx"
++#LEGATO_ROOTFS_TARGETS ?= "ar758x wp76xx"
++LEGATO_ROOTFS_TARGETS ?= "ar758x"
+--- a/meta-swi/common/classes/localgit.bbclass	2017-03-20 13:57:13.108931860 +0100
++++ b/meta-swi/common/classes/localgit.bbclass	2017-03-20 10:50:22.041033378 +0100
+@@ -20,6 +20,12 @@
+ # to without too many extra special interventions...
+ do_unpack() {
+ 	rm -rf ${WORKDIR}/${PN}
+-	ln -s ${SRC_DIR} ${WORKDIR}/${PN}
++	cp -r ${SRC_DIR} ${WORKDIR}/${PN}
++
++	if [ -h ${WORKDIR}/${PN}/source ]
++	then
++		rm ${WORKDIR}/${PN}/source
++		ln -sf ${WORKDIR}/${PN} ${WORKDIR}/${PN}/source
++	fi
+ }
+

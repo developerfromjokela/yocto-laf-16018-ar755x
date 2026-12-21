@@ -1,0 +1,13 @@
+diff --git a/arch/arm/mach-msm/include/mach/gpio.h b/arch/arm/mach-msm/include/mach/gpio.h
+index f30e651..e2cdd7d 100755
+--- a/arch/arm/mach-msm/include/mach/gpio.h
++++ b/arch/arm/mach-msm/include/mach/gpio.h
+@@ -26,7 +26,7 @@
+ 
+ /* SWISTART */
+ #ifdef CONFIG_SIERRA_GPIO_WAKEN
+-#define WAKEN_GNUMBER   77
++#define WAKEN_GNUMBER   40
+ #endif
+ /* SWISTOP */
+ 
