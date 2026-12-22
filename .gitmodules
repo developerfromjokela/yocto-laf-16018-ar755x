@@ -1,10 +1,15 @@
 [submodule "kernel"]
 	url = https://github.com/developerfromjokela/ficosa-kernel.git
+	path = kernel
 [submodule "meta-openembedded"]
 	url = https://github.com/developerfromjokela/ficosa-openembedded.git
+	path = meta-openembedded
 [submodule "meta-swi"]
 	url = https://github.com/developerfromjokela/ficosa-meta-swi.git
+	path = meta-swi
 [submodule "meta-swi-extras"]
 	url = https://github.com/developerfromjokela/ficosa-meta-swi-extras.git
+	path = meta-swi-extras
 [submodule "poky"]
 	url = https://github.com/developerfromjokela/ficosa-poky.git
+	path = poky

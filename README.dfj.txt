@@ -7,7 +7,9 @@ docker run --rm --user root -v kai-work:/work kai-builder chown builder:builder 
 
  and :
 docker run -it --rm -v kai-work:/work -v "$PWD":/src:ro kai-builder bash
-cp -a /src/. /work/ 
+cp -a /src/. /work/
+export ENABLE_PROPRIETARY=true
+export ENABLE_PROPRIETARY_SRC=true
 cd /work && make kai-others # OR make kai-nam
 
 After compiling, without stopping the container, run this to copy compiled artifacts:
